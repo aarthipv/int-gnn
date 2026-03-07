@@ -14,16 +14,18 @@ import config
 def preprocess_features(df, feature_set="B"):
     """
     Select features and apply MinMax normalization.
-
-    Args:
-        df: Raw trade DataFrame
-        feature_set: "A" for GDP-based, "B" for GDPcap+Population-based
+    Paper Section 3.1.2: "standardized dollar values by dividing by 1,000,000"
+    then MinMax scaling on primaryValue, distance, and GDP columns.
 
     Returns:
         df: Processed DataFrame with normalized columns
-        scalers: Dict of (min, max) for each normalized column for inverse transform
+        feature_cols: List of feature column names
+        scalers: Dict of (min, max) for each normalized column (for inverse transform)
     """
     df = df.copy()
+
+    # Step 1: Divide trade values by 1,000,000 (paper: "standardized dollar values")
+    df["primaryValue"] = df["primaryValue"] / 1_000_000
 
     # Select feature columns based on set
     if feature_set == "A":
@@ -49,6 +51,12 @@ def preprocess_features(df, feature_set="B"):
         scalers[col] = (col_min, col_max)
 
     return df, feature_cols, scalers
+
+
+def inverse_transform(values, scaler):
+    """Inverse MinMax transform: val * (max - min) + min."""
+    col_min, col_max = scaler
+    return values * (col_max - col_min) + col_min
 
 
 def build_graph(df, feature_cols):
@@ -101,6 +109,39 @@ def build_graph(df, feature_cols):
     dst_indices = df["partnerCode"].map(country_map).values
     edge_index = torch.tensor(np.stack([src_indices, dst_indices]), dtype=torch.long)
 
+    # K-NN sparse message-passing graph to prevent over-smoothing.
+    # With 203 nodes and ~40K unique pairs, the graph is nearly complete.
+    # Using k-nearest neighbors by geographic distance preserves meaningful
+    # structure while keeping the graph sparse enough for GNN to learn.
+    k_neighbors = 15
+    avg_dist = df.groupby(["reporterCode", "partnerCode"])["dist"].mean()
+
+    msg_src_list, msg_dst_list = [], []
+    for country_code in all_countries:
+        idx = country_map[country_code]
+        # Get distances from this country as reporter
+        if country_code in avg_dist.index.get_level_values(0):
+            dists = avg_dist.loc[country_code]
+            nearest = dists.nsmallest(min(k_neighbors, len(dists))).index
+            for partner_code in nearest:
+                if partner_code in country_map:
+                    msg_src_list.append(idx)
+                    msg_dst_list.append(country_map[partner_code])
+        # Also as partner (ensure bidirectional connectivity)
+        if country_code in avg_dist.index.get_level_values(1):
+            dists_in = avg_dist.xs(country_code, level=1)
+            nearest_in = dists_in.nsmallest(min(k_neighbors, len(dists_in))).index
+            for reporter_code in nearest_in:
+                if reporter_code in country_map:
+                    msg_src_list.append(country_map[reporter_code])
+                    msg_dst_list.append(idx)
+
+    # Deduplicate
+    msg_pairs_set = list(set(zip(msg_src_list, msg_dst_list)))
+    msg_src_arr = np.array([p[0] for p in msg_pairs_set])
+    msg_dst_arr = np.array([p[1] for p in msg_pairs_set])
+    msg_edge_index = torch.tensor(np.stack([msg_src_arr, msg_dst_arr]), dtype=torch.long)
+
     # Edge features: columns from feature_cols that are edge-level
     edge_feature_cols = [c for c in feature_cols if c in df.columns]
     edge_attr = torch.tensor(df[edge_feature_cols].values, dtype=torch.float32)
@@ -118,6 +159,7 @@ def build_graph(df, feature_cols):
         y=y,
     )
     data.num_nodes = num_nodes
+    data.msg_edge_index = msg_edge_index  # sparse graph for GNN message passing
 
     return data, country_map
 
@@ -128,7 +170,7 @@ def split_edges(data, df_original_years, mode="standard", test_ratio=0.2, seed=4
 
     Args:
         data: PyG Data object
-        df_original_years: numpy array or Series of original (un-normalized) refYear values
+        df_original_years: numpy array of original (un-normalized) refYear values
         mode: "standard" for random 80/20 split, "temporal" for 2017-2021/2022 split
         test_ratio: Fraction for test set (standard mode only)
         seed: Random seed

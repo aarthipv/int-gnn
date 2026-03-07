@@ -290,89 +290,79 @@ def download_comtrade(api_key, years=None, reporters=None):
 # Merge datasets into final trade_data.csv
 # ---------------------------------------------------------------------------
 
-def merge_datasets(cepii_path, wb_path, comtrade_path=None):
+def merge_datasets(cepii_path, wb_path):
     """
-    Merge all datasets into the format expected by the pipeline.
+    Merge datasets into the format expected by the pipeline.
 
-    Output columns: reporterCode, partnerCode, cmdCode, refYear,
-                    gdp_o, gdp_d, gdpcap_o, gdpcap_d, pop_o, pop_d,
-                    dist, primaryValue
+    The CEPII Gravity dataset already contains GDP, population, distances,
+    AND aggregate bilateral trade flows from Comtrade. So for aggregate
+    (total) trade prediction, CEPII alone is sufficient.
+
+    For HS6-level product detail, a separate Comtrade download is needed.
+
+    Output: data/trade_data.csv with columns:
+        reporterCode, partnerCode, cmdCode, refYear,
+        gdp_o, gdp_d, gdpcap_o, gdpcap_d, pop_o, pop_d,
+        dist, primaryValue
     """
     print("\nMerging datasets...")
 
-    # Load CEPII
-    cepii = load_cepii(cepii_path)
+    # Load CEPII (already has GDP, pop, distance, and aggregate trade flows)
+    cepii_cols = [
+        "year", "iso3_o", "iso3_d", "iso3num_o", "iso3num_d",
+        "distw_harmonic", "gdp_o", "gdp_d", "gdpcap_o", "gdpcap_d",
+        "pop_o", "pop_d", "tradeflow_comtrade_o",
+    ]
+    print(f"  Loading CEPII from {cepii_path}...")
+    cepii = pd.read_csv(cepii_path, usecols=cepii_cols, low_memory=False)
+    cepii = cepii[cepii["year"] >= 2017].copy()
+    cepii = cepii.rename(columns={
+        "year": "refYear",
+        "distw_harmonic": "dist",
+        "tradeflow_comtrade_o": "primaryValue",
+    })
 
-    # Load World Bank
-    wb = load_world_bank(wb_path)
+    # Filter to rows with valid trade flows and distance
+    merged = cepii.dropna(subset=["primaryValue", "dist"])
+    # Remove self-trade
+    merged = merged[merged["iso3_o"] != merged["iso3_d"]]
 
-    # Merge WB with CEPII for origin country
-    merged = cepii.merge(
-        wb.rename(columns={
-            "country_iso3": "iso3_o",
-            "year": "refYear",
-            "gdp": "gdp_o",
-            "gdpcap": "gdpcap_o",
-            "pop": "pop_o",
-        })[["iso3_o", "refYear", "gdp_o", "gdpcap_o", "pop_o"]],
-        on=["iso3_o", "refYear"],
-        how="left",
-    )
-
-    # Merge WB for destination country
-    merged = merged.merge(
-        wb.rename(columns={
-            "country_iso3": "iso3_d",
-            "year": "refYear",
-            "gdp": "gdp_d",
-            "gdpcap": "gdpcap_d",
-            "pop": "pop_d",
-        })[["iso3_d", "refYear", "gdp_d", "gdpcap_d", "pop_d"]],
-        on=["iso3_d", "refYear"],
-        how="left",
-    )
-
-    # Scale GDP to millions USD, Population stays raw
+    # Use CEPII's GDP (in current USD) — scale to millions
     for col in ["gdp_o", "gdp_d"]:
-        if col in merged.columns:
-            merged[col] = merged[col] / 1_000_000
+        merged[col] = merged[col] / 1_000_000
 
-    print(f"  CEPII+WB merged: {len(merged):,} rows")
+    # For rows where CEPII GDP/pop is missing, fill from World Bank
+    if wb_path and os.path.exists(wb_path):
+        wb = load_world_bank(wb_path)
+        # Build lookup: (iso3, year) -> {gdp, gdpcap, pop}
+        wb_lookup = wb.set_index(["country_iso3", "year"])[["gdp", "gdpcap", "pop"]].to_dict("index")
 
-    if comtrade_path and os.path.exists(comtrade_path):
-        # Merge Comtrade trade values
-        comtrade = pd.read_csv(comtrade_path)
-        print(f"  Comtrade records: {len(comtrade):,}")
+        for suffix, code_col in [("_o", "iso3_o"), ("_d", "iso3_d")]:
+            for feat in ["gdp", "gdpcap", "pop"]:
+                col = feat + suffix
+                na_mask = merged[col].isna()
+                if na_mask.sum() == 0:
+                    continue
+                filled = 0
+                for idx in merged.index[na_mask]:
+                    key = (merged.at[idx, code_col], int(merged.at[idx, "refYear"]))
+                    if key in wb_lookup and wb_lookup[key][feat] is not None:
+                        val = wb_lookup[key][feat]
+                        if feat == "gdp":
+                            val = val / 1_000_000  # WB is in USD, we want millions
+                        merged.at[idx, col] = val
+                        filled += 1
+                if filled > 0:
+                    print(f"    Filled {filled} NaN values in {col} from World Bank")
 
-        # Map Comtrade columns to our schema
-        rename_map = {}
-        for orig, target in [
-            ("reporterCode", "reporterCode"),
-            ("partnerCode", "partnerCode"),
-            ("cmdCode", "cmdCode"),
-            ("period", "refYear"),
-            ("primaryValue", "primaryValue"),
-            ("refYear", "refYear"),
-        ]:
-            if orig in comtrade.columns:
-                rename_map[orig] = target
-        comtrade = comtrade.rename(columns=rename_map)
+    # Map country codes to numeric
+    merged["reporterCode"] = merged["iso3num_o"]
+    merged["partnerCode"] = merged["iso3num_d"]
+    # Aggregate trade has no product breakdown — use cmdCode=0 (TOTAL)
+    merged["cmdCode"] = 0
 
-        # For now, save the merged gravity data separately
-        # The Comtrade data structure varies — users may need to adjust the merge
-        merged_final = merged.copy()
-        merged_final["primaryValue"] = np.nan  # placeholder
-        merged_final["cmdCode"] = 0  # placeholder
-        merged_final["reporterCode"] = merged_final.get("iso3num_o", range(len(merged_final)))
-        merged_final["partnerCode"] = merged_final.get("iso3num_d", range(len(merged_final)))
-    else:
-        # Without Comtrade, create the gravity-only dataset
-        # Users can merge their own trade data later
-        merged_final = merged.copy()
-        merged_final["reporterCode"] = merged_final.get("iso3num_o", range(len(merged_final)))
-        merged_final["partnerCode"] = merged_final.get("iso3num_d", range(len(merged_final)))
-        merged_final["cmdCode"] = 0
-        merged_final["primaryValue"] = np.nan
+    # primaryValue is in thousands USD in CEPII — convert to millions
+    merged["primaryValue"] = merged["primaryValue"] / 1000
 
     # Select final columns
     final_cols = [
@@ -380,12 +370,18 @@ def merge_datasets(cepii_path, wb_path, comtrade_path=None):
         "gdp_o", "gdp_d", "gdpcap_o", "gdpcap_d", "pop_o", "pop_d",
         "dist", "primaryValue",
     ]
-    existing_cols = [c for c in final_cols if c in merged_final.columns]
-    result = merged_final[existing_cols].dropna(subset=["dist"])
+    result = merged[final_cols].dropna()
+    result = result.reset_index(drop=True)
 
-    out_path = os.path.join(DATA_DIR, "gravity_wb_merged.csv")
+    out_path = os.path.join(DATA_DIR, "trade_data.csv")
     result.to_csv(out_path, index=False)
-    print(f"  Saved merged dataset: {out_path} ({len(result):,} rows)")
+    print(f"\n  Saved: {out_path}")
+    print(f"  Rows: {len(result):,}")
+    print(f"  Countries: {result['reporterCode'].nunique()} reporters, "
+          f"{result['partnerCode'].nunique()} partners")
+    print(f"  Years: {sorted(result['refYear'].unique())}")
+    print(f"  Trade value range: {result['primaryValue'].min():.4f} — "
+          f"{result['primaryValue'].max():.2f} (millions USD)")
 
     return out_path
 
@@ -427,7 +423,6 @@ def main():
         wb_path = download_world_bank()
 
     # 3. UN Comtrade
-    comtrade_path = None
     if args.comtrade_key:
         print("\n[3/3] UN Comtrade (free tier, API key provided)")
         years = [int(y) for y in args.years.split(",")]
@@ -440,7 +435,7 @@ def main():
 
     # Merge
     if cepii_path and wb_path:
-        merge_datasets(cepii_path, wb_path, comtrade_path)
+        merge_datasets(cepii_path, wb_path)
 
     print("\nDone!")
     print(f"Data saved in {DATA_DIR}/")

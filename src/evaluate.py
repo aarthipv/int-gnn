@@ -7,19 +7,27 @@ import numpy as np
 from sklearn.metrics import mean_squared_error, mean_absolute_error, r2_score
 
 
-def compute_metrics(y_true, y_pred):
+def compute_metrics(y_true, y_pred, scaler=None):
     """
     Compute all evaluation metrics from the paper (Section 4.2).
 
     Args:
-        y_true: Ground truth trade values
-        y_pred: Predicted trade values
+        y_true: Ground truth trade values (may be MinMax-normalized)
+        y_pred: Predicted trade values (may be MinMax-normalized)
+        scaler: Optional (min, max) tuple for primaryValue.
+                If provided, inverse-transforms values to mUSD scale before metrics.
 
     Returns:
         Dict with MSE, MAE, R², MAPE, MPE
     """
     y_true = np.asarray(y_true).flatten()
     y_pred = np.asarray(y_pred).flatten()
+
+    # Inverse-transform to mUSD scale if scaler provided (paper reports on mUSD)
+    if scaler is not None:
+        col_min, col_max = scaler
+        y_true = y_true * (col_max - col_min) + col_min
+        y_pred = y_pred * (col_max - col_min) + col_min
 
     mse = mean_squared_error(y_true, y_pred)
     mae = mean_absolute_error(y_true, y_pred)
@@ -68,7 +76,7 @@ def compute_gnn_feature_importance(model, data, mask, feature_names, device="cpu
     model = model.to(device)
     data_dev = data.to(device)
 
-    edge_index_full = data_dev.edge_index
+    edge_index_full = getattr(data_dev, 'msg_edge_index', data_dev.edge_index)
     pred_edge_index = data_dev.edge_index[:, mask]
     pred_edge_attr = data_dev.edge_attr[mask].clone()
     pred_y = data_dev.y[mask]
@@ -128,10 +136,10 @@ def print_results_table(results, title="Results"):
         row = f"{metric:<10}"
         for m in models:
             val = results[m][metric]
-            if abs(val) > 1000:
-                row += f"{val:>15,.2f}"
+            if abs(val) < 1:
+                row += f"{val:>15.2f}"
             else:
-                row += f"{val:>15.4f}"
+                row += f"{val:>15.0f}"
         print(row)
 
     print("=" * 70)

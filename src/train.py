@@ -38,8 +38,8 @@ def train_gnn(model, data, train_mask, num_epochs=config.NUM_EPOCHS,
     optimizer = torch.optim.Adam(model.parameters(), lr=lr)
     criterion = nn.MSELoss()
 
-    # Full graph edge_index for message passing (add self-loops)
-    edge_index_full = data.edge_index
+    # Sparse message-passing graph (prevents over-smoothing)
+    edge_index_full = getattr(data, 'msg_edge_index', data.edge_index)
 
     # Training edges
     train_indices = torch.where(train_mask.to(device))[0]
@@ -101,7 +101,7 @@ def predict_gnn(model, data, mask, batch_size=config.BATCH_SIZE, device="cpu"):
     model.eval()
     data = data.to(device)
 
-    edge_index_full = data.edge_index
+    edge_index_full = getattr(data, 'msg_edge_index', data.edge_index)
     pred_edge_index = data.edge_index[:, mask]
     pred_edge_attr = data.edge_attr[mask]
     pred_y = data.y[mask]

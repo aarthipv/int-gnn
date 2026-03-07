@@ -1,0 +1,868 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>System Design — GI-GAT Trade Forecasting</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Times+New+Roman&family=Calibri:wght@400;600;700&display=swap');
+
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      font-family: "Calibri", "Segoe UI", Arial, sans-serif;
+      font-size: 12pt;
+      color: #1a1a1a;
+      background: #e0e0e0;
+    }
+
+    .page {
+      width: 210mm;
+      min-height: 297mm;
+      margin: 20px auto;
+      background: #ffffff;
+      padding: 25mm 25mm 20mm 30mm;
+      box-shadow: 0 2px 12px rgba(0,0,0,0.25);
+      page-break-after: always;
+    }
+
+    /* ── Cover Page ── */
+    .cover {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 250mm;
+      text-align: center;
+    }
+    .cover .institute { font-size: 15pt; font-weight: 700; letter-spacing: 1px; margin-bottom: 4px; }
+    .cover .dept      { font-size: 11pt; font-weight: 600; margin-bottom: 20px; }
+    .cover .rule      { width: 100%; border: none; border-top: 2.5px solid #1a3a6c; margin: 12px 0; }
+    .cover .doc-title { font-size: 20pt; font-weight: 700; color: #1a3a6c; margin: 18px 0 8px; line-height: 1.3; }
+    .cover .proj-title{ font-size: 13pt; font-weight: 600; color: #333; margin-bottom: 28px; line-height: 1.4; }
+    .cover .guide-label{ font-size: 11pt; margin-bottom: 4px; }
+    .cover .guide-name { font-size: 12pt; font-weight: 700; margin-bottom: 28px; }
+
+    .team-table { border-collapse: collapse; width: 80%; margin: 0 auto 30px; }
+    .team-table th {
+      background: #1a3a6c; color: #fff;
+      padding: 7px 14px; font-size: 11pt;
+      border: 1px solid #1a3a6c;
+    }
+    .team-table td {
+      padding: 6px 14px; font-size: 11pt;
+      border: 1px solid #aaa; text-align: center;
+    }
+    .team-table tr:nth-child(even) td { background: #f0f4ff; }
+
+    .cover .term { font-size: 11pt; color: #555; margin-top: 10px; }
+
+    /* ── Headings ── */
+    h1 {
+      font-size: 15pt; font-weight: 700;
+      color: #1a3a6c;
+      border-bottom: 2px solid #1a3a6c;
+      padding-bottom: 4px;
+      margin: 22px 0 10px;
+    }
+    h2 {
+      font-size: 12.5pt; font-weight: 700;
+      color: #1a3a6c;
+      margin: 16px 0 6px;
+    }
+    h3 {
+      font-size: 11.5pt; font-weight: 700;
+      color: #2c5282;
+      margin: 12px 0 5px;
+    }
+
+    /* ── Body Text ── */
+    p  { line-height: 1.65; margin-bottom: 8px; text-align: justify; }
+    ul { margin: 6px 0 8px 22px; }
+    ul li { line-height: 1.65; margin-bottom: 4px; }
+    ol { margin: 6px 0 8px 22px; }
+    ol li { line-height: 1.65; margin-bottom: 4px; }
+
+    /* ── Code / Diagram blocks ── */
+    pre {
+      background: #f4f6fb;
+      border: 1px solid #c8d0e0;
+      border-left: 4px solid #1a3a6c;
+      padding: 10px 14px;
+      font-family: "Courier New", monospace;
+      font-size: 9pt;
+      line-height: 1.5;
+      white-space: pre;
+      overflow-x: auto;
+      margin: 10px 0 12px;
+      border-radius: 4px;
+    }
+
+    /* ── Tables ── */
+    table {
+      border-collapse: collapse;
+      width: 100%;
+      margin: 10px 0 14px;
+      font-size: 10.5pt;
+    }
+    thead th {
+      background: #1a3a6c;
+      color: #ffffff;
+      padding: 7px 10px;
+      text-align: left;
+      border: 1px solid #1a3a6c;
+    }
+    tbody td {
+      padding: 6px 10px;
+      border: 1px solid #bbc4d4;
+      vertical-align: top;
+    }
+    tbody tr:nth-child(even) td { background: #f0f4ff; }
+    tbody tr:hover td { background: #e3eaf8; }
+
+    /* ── Callout box ── */
+    .callout {
+      background: #eef4ff;
+      border-left: 4px solid #1a3a6c;
+      padding: 8px 14px;
+      margin: 10px 0 12px;
+      border-radius: 0 4px 4px 0;
+      font-size: 11pt;
+    }
+
+    /* ── Section number ── */
+    .sec-num { color: #1a3a6c; font-weight: 700; }
+
+    /* ── Page header/footer ── */
+    .page-header {
+      font-size: 9pt; color: #888;
+      border-bottom: 1px solid #ddd;
+      padding-bottom: 4px;
+      margin-bottom: 16px;
+      display: flex; justify-content: space-between;
+    }
+    .page-footer {
+      font-size: 9pt; color: #888;
+      border-top: 1px solid #ddd;
+      padding-top: 6px;
+      margin-top: 20px;
+      text-align: center;
+    }
+
+    /* ── TOC ── */
+    .toc-entry { display: flex; justify-content: space-between; padding: 3px 0; font-size: 11pt; }
+    .toc-entry a { color: #1a1a1a; text-decoration: none; }
+    .toc-entry a:hover { color: #1a3a6c; text-decoration: underline; }
+    .toc-dots { flex: 1; border-bottom: 1px dotted #aaa; margin: 0 6px 3px; }
+    .toc-h2 { padding-left: 20px; font-size: 10.5pt; }
+    .toc-section { margin-bottom: 6px; }
+
+    @media print {
+      body { background: white; }
+      .page { margin: 0; box-shadow: none; page-break-after: always; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- ═══════════════════════════════ COVER PAGE ═══════════════════════════════ -->
+<div class="page">
+  <div class="cover">
+    <div class="institute">M.S. RAMAIAH INSTITUTE OF TECHNOLOGY</div>
+    <div class="dept">Department of Computer Science and Engineering</div>
+    <hr class="rule"/>
+    <div class="doc-title">System Design Document</div>
+    <div class="proj-title">
+      Gravity-Informed Temporal Network-Based Learning<br/>for International Trade Forecasting
+    </div>
+    <div class="guide-label">Under the Guidance of</div>
+    <div class="guide-name">Dr. Dayananda R. B</div>
+
+    <table class="team-table">
+      <thead>
+        <tr><th>Sl. No</th><th>USN</th><th>Name</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>1</td><td>1MS22CS004</td><td>Aarthi P V</td></tr>
+        <tr><td>2</td><td>1MS22CS027</td><td>Anirudh S Rai</td></tr>
+        <tr><td>3</td><td>1MS22CS032</td><td>Anushka Rahul Patil</td></tr>
+        <tr><td>4</td><td>1MS22CS064</td><td>Ifrah Naaz</td></tr>
+      </tbody>
+    </table>
+
+    <div class="term">CSP: Project Work &nbsp;|&nbsp; Term: Feb – Apr 2026</div>
+    <div class="term">M.S. Ramaiah Institute of Technology (Autonomous, Affiliated to VTU)</div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════ TABLE OF CONTENTS ═══════════════════════════════ -->
+<div class="page">
+  <div class="page-header">
+    <span>System Design — GI-GAT Trade Forecasting</span>
+    <span>M.S. Ramaiah Institute of Technology</span>
+  </div>
+
+  <h1>Table of Contents</h1>
+  <br/>
+
+  <div class="toc-section">
+    <div class="toc-entry"><a href="#s1"><span>1. Introduction to the System</span></a><span class="toc-dots"></span><span>3</span></div>
+  </div>
+  <div class="toc-section">
+    <div class="toc-entry"><a href="#s2"><span>2. Architectural Design</span></a><span class="toc-dots"></span><span>4</span></div>
+    <div class="toc-entry toc-h2"><a href="#s2">2.1 Layered Architecture</a><span class="toc-dots"></span><span>4</span></div>
+    <div class="toc-entry toc-h2"><a href="#s2">2.2 Key Design Principles</a><span class="toc-dots"></span><span>5</span></div>
+  </div>
+  <div class="toc-section">
+    <div class="toc-entry"><a href="#s3"><span>3. Data Flow Diagram</span></a><span class="toc-dots"></span><span>5</span></div>
+    <div class="toc-entry toc-h2"><a href="#s3">3.1 High-Level Data Flow</a><span class="toc-dots"></span><span>5</span></div>
+    <div class="toc-entry toc-h2"><a href="#s3">3.2 Database Schema</a><span class="toc-dots"></span><span>6</span></div>
+  </div>
+  <div class="toc-section">
+    <div class="toc-entry"><a href="#s4"><span>4. User Interface (UI) Design</span></a><span class="toc-dots"></span><span>7</span></div>
+    <div class="toc-entry toc-h2"><a href="#s4">4.1 Wireframes</a><span class="toc-dots"></span><span>7</span></div>
+    <div class="toc-entry toc-h2"><a href="#s4">4.2 Component Design</a><span class="toc-dots"></span><span>8</span></div>
+  </div>
+  <div class="toc-section">
+    <div class="toc-entry"><a href="#s5"><span>5. Class Diagram and Classes</span></a><span class="toc-dots"></span><span>9</span></div>
+  </div>
+  <div class="toc-section">
+    <div class="toc-entry"><a href="#s6"><span>6. Sequence Diagram</span></a><span class="toc-dots"></span><span>11</span></div>
+  </div>
+  <div class="toc-section">
+    <div class="toc-entry"><a href="#s7"><span>7. Security &amp; Performance Considerations</span></a><span class="toc-dots"></span><span>12</span></div>
+  </div>
+  <div class="toc-section">
+    <div class="toc-entry"><a href="#s8"><span>8. Technology Stack Selection</span></a><span class="toc-dots"></span><span>13</span></div>
+  </div>
+  <div class="toc-section">
+    <div class="toc-entry"><a href="#s9"><span>9. Scalability &amp; Reliability Planning</span></a><span class="toc-dots"></span><span>14</span></div>
+  </div>
+  <div class="toc-section">
+    <div class="toc-entry"><a href="#s10"><span>10. Conclusion</span></a><span class="toc-dots"></span><span>15</span></div>
+  </div>
+
+  <div class="page-footer">Page 2</div>
+</div>
+
+<!-- ═══════════════════════════════ SECTION 1 ═══════════════════════════════ -->
+<div class="page" id="s1">
+  <div class="page-header">
+    <span>System Design — GI-GAT Trade Forecasting</span>
+    <span>M.S. Ramaiah Institute of Technology</span>
+  </div>
+
+  <h1><span class="sec-num">1.</span> Introduction to the System</h1>
+
+  <p>
+    International trade forecasting is a critical tool for governments, exporters, and
+    policymakers seeking to understand and navigate the global economy. Traditional
+    approaches rely on static macroeconomic indicators and historical statistics, treating
+    each country pair in isolation. These models fail to capture the interconnected,
+    network-level dynamics of global trade — where a policy shift in one country ripples
+    through economically linked partners across the globe.
+  </p>
+  <p>
+    This system addresses that gap by implementing a <strong>Gravity-Informed Graph
+    Attention Network (GI-GAT)</strong> — a hybrid deep learning framework that models
+    the world trade network as a dynamic directed graph. Countries are represented as
+    nodes and bilateral trade relationships as weighted edges. The model learns relational
+    trade patterns through graph attention mechanisms while simultaneously incorporating a
+    classical gravity-based economic prior (derived from GDP and geographic distance)
+    through a learnable blending parameter <strong>λ</strong>. Bilateral news sentiment
+    extracted from the GDELT database using FinBERT is encoded as edge-level contextual
+    features, enabling the model to respond to geopolitical events that influence trade.
+  </p>
+  <p>
+    The system is built as an end-to-end pipeline: from multi-source real-time data
+    ingestion and preprocessing, through temporal graph construction and model training,
+    to a deployable FastAPI backend and interactive visualization dashboard that delivers
+    ranked export market recommendations.
+  </p>
+
+  <h2>Goals of the System</h2>
+  <ul>
+    <li>Predict bilateral trade flow values (USD) between country pairs for future years</li>
+    <li>Outperform standalone gravity models and standard GNN baselines on R², MSE, MAE</li>
+    <li>Generate ranked export market recommendations for India across commodity sectors</li>
+    <li>Provide an interpretable, deployable dashboard for trade analysts and policymakers</li>
+    <li>Quantify the contribution of the economic gravity prior versus the neural component through λ</li>
+  </ul>
+
+  <div class="callout">
+    <strong>Core Innovation:</strong> The GI-GAT uniquely bridges economic theory
+    (gravity model) and deep learning (Graph Attention Networks) through a single
+    learnable scalar λ that is jointly optimized during training — making predictions
+    both accurate and economically interpretable.
+  </div>
+
+  <div class="page-footer">Page 3</div>
+</div>
+
+<!-- ═══════════════════════════════ SECTION 2 ═══════════════════════════════ -->
+<div class="page" id="s2">
+  <div class="page-header">
+    <span>System Design — GI-GAT Trade Forecasting</span>
+    <span>M.S. Ramaiah Institute of Technology</span>
+  </div>
+
+  <h1><span class="sec-num">2.</span> Architectural Design</h1>
+
+  <p>
+    The system follows a <strong>Layered Pipeline Architecture</strong> composed of six
+    distinct layers that interact sequentially. Each layer is independently modular,
+    allowing components to be replaced or upgraded without affecting the rest of the
+    pipeline. The overall pattern is a <strong>Client-Server model</strong> where a React
+    frontend communicates with a FastAPI backend over REST, and all ML processing runs
+    server-side within Docker containers.
+  </p>
+
+  <h2>2.1 Six-Layer Architecture</h2>
+<pre>
+┌─────────────────────────────────────────────────────────────────────┐
+│  LAYER 1 — Data Sources                                             │
+│  UN Comtrade  │  World Bank  │  CEPII  │  GDELT (Google BigQuery)   │
+└────────────────────────────┬────────────────────────────────────────┘
+                             │
+┌────────────────────────────▼────────────────────────────────────────┐
+│  LAYER 2 — Data Ingestion & Storage                                 │
+│  Automated downloaders │ FinBERT sentiment extractor                │
+│  PostgreSQL: trade_flows, country_features, sentiment_scores        │
+└────────────────────────────┬────────────────────────────────────────┘
+                             │
+┌────────────────────────────▼────────────────────────────────────────┐
+│  LAYER 3 — Preprocessing & Feature Engineering                      │
+│  MinMax normalization │ PageRank / Betweenness centrality           │
+│  Temporal graph construction (PyTorch Geometric Data objects)       │
+└────────────────────────────┬────────────────────────────────────────┘
+                             │
+┌────────────────────────────▼────────────────────────────────────────┐
+│  LAYER 4 — Model Layer (GI-GAT Core)                                │
+│  3-layer GATConv │ GravityPrior module │ λ Blending parameter       │
+│  EdgePredictor MLP │ Temporal split: train 2017–2021 / test 2022    │
+└────────────────────────────┬────────────────────────────────────────┘
+                             │
+┌────────────────────────────▼────────────────────────────────────────┐
+│  LAYER 5 — Backend API (FastAPI)                                    │
+│  /predict │ /recommend │ /graph │ /sentiment                        │
+│  PostgreSQL queries │ Model inference │ JWT authentication           │
+└────────────────────────────┬────────────────────────────────────────┘
+                             │
+┌────────────────────────────▼────────────────────────────────────────┐
+│  LAYER 6 — Frontend Dashboard (React / Plotly Dash)                 │
+│  Trade flow map │ Ranked recommendations │ Sentiment timeline       │
+│  Interactive filters: country, commodity, year                      │
+└─────────────────────────────────────────────────────────────────────┘
+</pre>
+
+  <h2>2.2 Key Design Principles</h2>
+  <table>
+    <thead><tr><th>Principle</th><th>Description</th></tr></thead>
+    <tbody>
+      <tr><td><strong>Modularity</strong></td><td>Each layer is independently replaceable (e.g., swap PostgreSQL for MongoDB, or GAT for GCN) without breaking the pipeline</td></tr>
+      <tr><td><strong>Separation of Concerns</strong></td><td>Data, model, API, and UI are fully decoupled and communicate only through defined interfaces</td></tr>
+      <tr><td><strong>Config-Driven</strong></td><td>All hyperparameters (learning rate, attention heads, λ initialization) centralized in config.py</td></tr>
+      <tr><td><strong>Device-Agnostic</strong></td><td>Model training supports CPU, NVIDIA CUDA, and Apple MPS without code changes</td></tr>
+      <tr><td><strong>Reproducibility</strong></td><td>Fixed random seeds (42) across PyTorch, NumPy, and scikit-learn ensure identical results across runs</td></tr>
+    </tbody>
+  </table>
+
+  <div class="page-footer">Page 4</div>
+</div>
+
+<!-- ═══════════════════════════════ SECTION 3 ═══════════════════════════════ -->
+<div class="page" id="s3">
+  <div class="page-header">
+    <span>System Design — GI-GAT Trade Forecasting</span>
+    <span>M.S. Ramaiah Institute of Technology</span>
+  </div>
+
+  <h1><span class="sec-num">3.</span> Data Flow Diagram</h1>
+
+  <h2>3.1 High-Level Data Flow</h2>
+<pre>
+[UN Comtrade API]  →  Bilateral trade values (USD, by commodity and year)
+[World Bank API]   →  GDP, GDP per capita, population per country per year
+[CEPII Database]   →  Distance, contiguity, common language, colonial ties
+[GDELT BigQuery]   →  Bilateral news events → FinBERT → sentiment scores [-1, +1]
+         │
+         ▼
+  [Ingestion Pipeline]  ──  merge_datasets()  →  Unified master DataFrame
+         │
+         ▼
+  [PostgreSQL Database]
+  Tables: trade_flows | country_features | sentiment_scores | centrality_features
+         │
+         ▼
+  [Preprocessing]
+  ├── Select feature columns
+  ├── MinMax normalize all numerical values to [0, 1]
+  ├── Compute PageRank, Betweenness Centrality, Normalized Degree per year
+  └── Append centrality scores as time-varying node features
+         │
+         ▼
+  [Graph Construction — PyTorch Geometric Data Object]
+  ├── Nodes  (204 countries) : [gdp, gdpcap, pop, pagerank, betweenness, degree]
+  ├── Edges  (84,609+ routes): [cmdCode, year, dist, gdpcap_o, gdpcap_d,
+  │                             pop_o, pop_d, sentiment_score]
+  └── Labels (y)             : Normalized bilateral trade value (USD)
+         │
+         ▼
+  [Temporal Split]
+  ├── Train: 2017–2021 edges
+  └── Test:  2022 edges  (held-out future year)
+         │
+     ┌───┴──────────┬───────────┐
+     ▼              ▼           ▼
+ [GI-GAT]      [GCN Base]  [Gravity Base]
+     │
+     ▼
+  [Metrics: MSE, MAE, R², MAPE, MPE]  →  [FastAPI]  →  [Dashboard]
+</pre>
+
+  <h2>3.2 Database Schema</h2>
+
+  <h3>Table: trade_flows</h3>
+  <table>
+    <thead><tr><th>Column</th><th>Type</th><th>Description</th></tr></thead>
+    <tbody>
+      <tr><td>id</td><td>SERIAL PK</td><td>Unique record identifier</td></tr>
+      <tr><td>reporter_iso</td><td>VARCHAR(3)</td><td>Exporting country (ISO3 code)</td></tr>
+      <tr><td>partner_iso</td><td>VARCHAR(3)</td><td>Importing country (ISO3 code)</td></tr>
+      <tr><td>cmd_code</td><td>INTEGER</td><td>HS commodity code (0 = aggregate)</td></tr>
+      <tr><td>ref_year</td><td>INTEGER</td><td>Trade reference year</td></tr>
+      <tr><td>trade_value</td><td>FLOAT</td><td>Bilateral trade value in USD</td></tr>
+      <tr><td>distance</td><td>FLOAT</td><td>Geographic distance between capitals (km)</td></tr>
+    </tbody>
+  </table>
+
+  <h3>Table: country_features</h3>
+  <table>
+    <thead><tr><th>Column</th><th>Type</th><th>Description</th></tr></thead>
+    <tbody>
+      <tr><td>iso3</td><td>VARCHAR(3) PK</td><td>Country ISO3 code</td></tr>
+      <tr><td>year</td><td>INTEGER PK</td><td>Reference year (composite key)</td></tr>
+      <tr><td>gdp</td><td>FLOAT</td><td>Gross Domestic Product (USD)</td></tr>
+      <tr><td>gdpcap</td><td>FLOAT</td><td>GDP per capita (USD)</td></tr>
+      <tr><td>population</td><td>FLOAT</td><td>Total population</td></tr>
+      <tr><td>pagerank</td><td>FLOAT</td><td>Annual PageRank centrality score</td></tr>
+      <tr><td>betweenness</td><td>FLOAT</td><td>Annual betweenness centrality score</td></tr>
+      <tr><td>degree_norm</td><td>FLOAT</td><td>Normalized degree centrality</td></tr>
+    </tbody>
+  </table>
+
+  <h3>Table: sentiment_scores</h3>
+  <table>
+    <thead><tr><th>Column</th><th>Type</th><th>Description</th></tr></thead>
+    <tbody>
+      <tr><td>reporter_iso</td><td>VARCHAR(3)</td><td>Source country</td></tr>
+      <tr><td>partner_iso</td><td>VARCHAR(3)</td><td>Target country</td></tr>
+      <tr><td>year</td><td>INTEGER</td><td>Event year</td></tr>
+      <tr><td>sentiment</td><td>FLOAT</td><td>FinBERT score [−1 negative, +1 positive]</td></tr>
+      <tr><td>event_count</td><td>INTEGER</td><td>Number of GDELT bilateral events</td></tr>
+    </tbody>
+  </table>
+
+  <div class="page-footer">Page 6</div>
+</div>
+
+<!-- ═══════════════════════════════ SECTION 4 ═══════════════════════════════ -->
+<div class="page" id="s4">
+  <div class="page-header">
+    <span>System Design — GI-GAT Trade Forecasting</span>
+    <span>M.S. Ramaiah Institute of Technology</span>
+  </div>
+
+  <h1><span class="sec-num">4.</span> User Interface (UI) Design</h1>
+
+  <p>
+    The system provides a <strong>web-based interactive dashboard</strong> accessible via
+    any modern browser. The interface is designed for trade analysts and policymakers who
+    need actionable insights without requiring deep technical knowledge of the underlying
+    GNN model. The dashboard has three primary views: Trade Forecast Map, Export
+    Recommendations, and Network Explorer.
+  </p>
+
+  <h2>4.1 Wireframes</h2>
+
+  <h3>Main Dashboard — Trade Forecast View</h3>
+<pre>
+┌─────────────────────────────────────────────────────────────────────┐
+│  GI-GAT Trade Forecasting Dashboard              [Login]  [Export] │
+├───────────────┬─────────────────────────────────────────────────────┤
+│  FILTERS      │  WORLD TRADE MAP                                    │
+│               │  ┌─────────────────────────────────────────────┐   │
+│  Reporter:    │  │                                             │   │
+│  [India  ▼]   │  │   [Choropleth world map — color intensity   │   │
+│               │  │    represents predicted trade flow value    │   │
+│  Year:        │  │    per partner country for selected year]   │   │
+│  [2023   ▼]   │  │                                             │   │
+│               │  └─────────────────────────────────────────────┘   │
+│  Commodity:   ├─────────────────────────────────────────────────────┤
+│  [All    ▼]   │  TOP EXPORT MARKETS          SENTIMENT TREND        │
+│               │  ┌──────────────────────┐  ┌──────────────────┐   │
+│  Model:       │  │ 1. USA    $12.4B  ↑  │  │  📈 Positive     │   │
+│  [GI-GAT ▼]   │  │ 2. UAE    $ 8.1B  →  │  │  US–India 2023   │   │
+│               │  │ 3. China  $ 7.6B  ↓  │  │  Score: +0.42    │   │
+│  [Run ▶]      │  │ 4. Germany$ 5.2B  ↑  │  └──────────────────┘   │
+│               │  └──────────────────────┘                          │
+└───────────────┴─────────────────────────────────────────────────────┘
+</pre>
+
+  <h3>Prediction Detail View</h3>
+<pre>
+┌──────────────────────────────────────────────────────────────────────┐
+│  India → USA  |  Commodity: 85 (Electronics)  |  Year: 2023         │
+├────────────────────────────┬─────────────────────────────────────────┤
+│  PREDICTED TRADE VALUE     │  MODEL CONTRIBUTION (λ = 0.73)          │
+│                            │                                          │
+│  $14.2 Billion USD         │  ██████████████░░░  GAT:     73%        │
+│  ± $0.8B  (95% CI)         │  █████░░░░░░░░░░░  Gravity: 27%        │
+│  Actual (2022): $12.8B     │                                          │
+│  YoY Growth:   +10.9%      │  Sentiment Score: +0.42 (Positive)      │
+├────────────────────────────┴─────────────────────────────────────────┤
+│  FEATURE IMPORTANCE (Permutation-Based)                               │
+│  GDP_partner    ████████████████  38%                                 │
+│  Distance       ████████          22%                                 │
+│  Sentiment      ██████            17%                                 │
+│  PageRank       ████              13%                                 │
+│  GDP_reporter   ███               10%                                 │
+└──────────────────────────────────────────────────────────────────────┘
+</pre>
+
+  <h2>4.2 Component Design</h2>
+
+  <h3>Front-End Components</h3>
+  <table>
+    <thead><tr><th>Component</th><th>Input</th><th>Output</th><th>Technology</th></tr></thead>
+    <tbody>
+      <tr><td><strong>FilterPanel</strong></td><td>User selects reporter, year, commodity, model</td><td>API query parameters</td><td>React</td></tr>
+      <tr><td><strong>TradeMap</strong></td><td>Predicted trade values per country</td><td>Choropleth world map</td><td>Plotly / Dash</td></tr>
+      <tr><td><strong>RecommendationTable</strong></td><td>Ranked partner list from /recommend</td><td>Sorted table with growth indicators</td><td>React Table</td></tr>
+      <tr><td><strong>SentimentChart</strong></td><td>Bilateral sentiment scores over years</td><td>Line chart with event overlay</td><td>Plotly</td></tr>
+      <tr><td><strong>LambdaGauge</strong></td><td>Learned λ scalar value</td><td>GAT vs gravity contribution bar</td><td>D3.js</td></tr>
+      <tr><td><strong>FeatureImportanceBar</strong></td><td>Permutation importance scores</td><td>Horizontal bar chart</td><td>Plotly</td></tr>
+    </tbody>
+  </table>
+
+  <h3>Back-End Integration</h3>
+  <ul>
+    <li>Frontend calls FastAPI REST endpoints over HTTPS: <code>/predict</code>, <code>/recommend/{iso3}</code>, <code>/graph/{year}</code>, <code>/sentiment/{iso_pair}</code></li>
+    <li>FastAPI loads the trained GI-GAT model from disk and runs inference on each request</li>
+    <li>PostgreSQL stores pre-computed centrality features and historical trade data</li>
+    <li>Redis caches repeated API responses to avoid redundant model inference</li>
+    <li>Docker Compose orchestrates all services (model, API, database, cache) in one network</li>
+  </ul>
+
+  <h3>User Feedback and Accessibility</h3>
+  <ul>
+    <li>Loading spinners displayed during model inference (typically 1–3 seconds)</li>
+    <li>Error messages for invalid country/year combinations with suggested corrections</li>
+    <li>Color-blind-safe palette (ColorBrewer) for all choropleth maps</li>
+    <li>Responsive layout supporting tablet (768px) and desktop (1280px+) viewports</li>
+    <li>Tooltips on every chart element explaining the metric in plain language</li>
+  </ul>
+
+  <div class="page-footer">Page 8</div>
+</div>
+
+<!-- ═══════════════════════════════ SECTION 5 ═══════════════════════════════ -->
+<div class="page" id="s5">
+  <div class="page-header">
+    <span>System Design — GI-GAT Trade Forecasting</span>
+    <span>M.S. Ramaiah Institute of Technology</span>
+  </div>
+
+  <h1><span class="sec-num">5.</span> Class Diagram and Classes</h1>
+<pre>
+┌────────────────────────────────────┐     ┌────────────────────────────────────┐
+│        GIGATRegression             │     │          GravityPrior              │
+│────────────────────────────────────│     │────────────────────────────────────│
+│ - conv1 : GATConv (heads=4)        │────>│ - gdp_idx  : int                   │
+│ - conv2 : GATConv (heads=4)        │uses │ - dist_idx : int                   │
+│ - conv3 : GATConv (heads=1)        │     │────────────────────────────────────│
+│ - edge_mlp : EdgePredictor         │     │ + compute(edge_attr) : Tensor      │
+│ - lambda_  : nn.Parameter (scalar) │     │   → log(GDP_i × GDP_j / dist²)    │
+│────────────────────────────────────│     └────────────────────────────────────┘
+│ + forward(x, edge_index,           │
+│     edge_attr, pred_ei) : Tensor   │     ┌────────────────────────────────────┐
+│ + blend(y_gat, y_grav) : Tensor    │     │          EdgePredictor             │
+│   → λ·y_gat + (1−λ)·y_grav        │     │────────────────────────────────────│
+└────────────────────────────────────┘     │ - fc1, fc2, fc3 : Linear           │
+           │ uses                          │ - relu : ReLU                      │
+           └──────────────────────────────>│────────────────────────────────────│
+                                           │ + forward(src, dst, edge) : Tensor │
+                                           └────────────────────────────────────┘
+
+┌────────────────────────────────────┐     ┌────────────────────────────────────┐
+│        SentimentPipeline           │     │       CentralityComputer           │
+│────────────────────────────────────│     │────────────────────────────────────│
+│ - model      : FinBERT             │     │ - graph : nx.DiGraph               │
+│ - tokenizer  : BertTokenizer       │     │────────────────────────────────────│
+│ - bq_client  : BigQuery            │     │ + build_graph(df) : DiGraph        │
+│────────────────────────────────────│     │ + compute_pagerank() : Dict        │
+│ + fetch_gdelt_events(pair, year)   │     │ + compute_betweenness() : Dict     │
+│ + score_sentiment(texts) : float   │     │ + compute_degree_norm() : Dict     │
+│ + build_sentiment_table()          │     │ + to_dataframe() : DataFrame       │
+└────────────────────────────────────┘     └────────────────────────────────────┘
+
+┌────────────────────────────────────┐     ┌────────────────────────────────────┐
+│           DataPipeline             │     │          Preprocessing             │
+│────────────────────────────────────│     │────────────────────────────────────│
+│ + download_comtrade() : DataFrame  │     │ + select_features(df) : DataFrame  │
+│ + fetch_world_bank()  : DataFrame  │     │ + normalize(df) : DataFrame        │
+│ + load_cepii()        : DataFrame  │     │ + build_graph(df) : PyG Data       │
+│ + merge_datasets()    : DataFrame  │     │ + split_temporal(data) : Tuple     │
+└────────────────────────────────────┘     └────────────────────────────────────┘
+
+┌────────────────────────────────────┐     ┌────────────────────────────────────┐
+│             Evaluate               │     │        TradeAPI (FastAPI)          │
+│────────────────────────────────────│     │────────────────────────────────────│
+│ + compute_metrics(y, ŷ) : Dict    │     │ - model : GIGATRegression          │
+│ + permutation_importance() : Dict  │     │ - db    : PostgreSQL connection    │
+│ + print_results_table()            │     │────────────────────────────────────│
+└────────────────────────────────────┘     │ + POST /predict                    │
+                                           │ + GET  /recommend/{iso3}           │
+                                           │ + GET  /graph/{year}               │
+                                           │ + GET  /sentiment/{iso_pair}       │
+                                           └────────────────────────────────────┘
+</pre>
+
+  <div class="page-footer">Page 9</div>
+</div>
+
+<!-- ═══════════════════════════════ SECTION 6 ═══════════════════════════════ -->
+<div class="page" id="s6">
+  <div class="page-header">
+    <span>System Design — GI-GAT Trade Forecasting</span>
+    <span>M.S. Ramaiah Institute of Technology</span>
+  </div>
+
+  <h1><span class="sec-num">6.</span> Sequence Diagram</h1>
+<pre>
+Trade Analyst   Dashboard    FastAPI     DataPipeline   Preprocessing  GIGATModel   Evaluate
+     │              │           │              │               │             │           │
+     │              │           │   ── Data Collection Phase ──             │           │
+     │              │           │  download_comtrade()         │             │           │
+     │              │           │  fetch_world_bank()          │             │           │
+     │              │           │  load_cepii()                │             │           │
+     │              │           │  score_sentiment(FinBERT)    │             │           │
+     │              │           │  ──────────► INSERT to PostgreSQL          │           │
+     │              │           │              │               │             │           │
+     │              │           │   ── Preprocessing Phase ──               │           │
+     │              │           │              │  SELECT all features        │           │
+     │              │           │              │  normalize() ─────────────►│           │
+     │              │           │              │  compute_pagerank/          │           │
+     │              │           │              │  betweenness/degree ───────►│           │
+     │              │           │              │  build_graph() ────────────►│           │
+     │              │           │              │  split_temporal() ─────────►│           │
+     │              │           │              │               │             │           │
+     │              │           │   ── Training Phase (150 epochs) ─────────►           │
+     │              │           │              │               │  GATConv ×3 │           │
+     │              │           │              │               │  GravityPrior.compute() │
+     │              │           │              │               │  EdgePredictor.forward()│
+     │              │           │              │               │  blend(y_gat, y_grav, λ)│
+     │              │           │              │               │  MSE loss + backprop    │
+     │              │           │              │               │  (λ also updated)       │
+     │              │           │              │               │  ──────────►compute_metrics()
+     │              │           │              │               │             │  ◄── metrics
+     │              │           │              │               │             │           │
+     │── Select India ─────────►│              │               │             │           │
+     │   Year 2023  │           │              │               │             │           │
+     │   [Run ▶]    │──POST /predict──────────►│               │             │           │
+     │              │           │──load features from DB ──────►             │           │
+     │              │           │──────────────────────────────── forward() ►│           │
+     │              │           │◄──────────── predictions + λ=0.73 ─────────│           │
+     │              │           │──────────────────────────────────────── compute_metrics►│
+     │              │◄── JSON: predictions, recommendations, importances ────────────────│
+     │◄─ Choropleth map + ranked export table + sentiment chart ─────────────│           │
+</pre>
+
+  <div class="page-footer">Page 11</div>
+</div>
+
+<!-- ═══════════════════════════════ SECTION 7 ═══════════════════════════════ -->
+<div class="page" id="s7">
+  <div class="page-header">
+    <span>System Design — GI-GAT Trade Forecasting</span>
+    <span>M.S. Ramaiah Institute of Technology</span>
+  </div>
+
+  <h1><span class="sec-num">7.</span> Security &amp; Performance Considerations</h1>
+
+  <h2>7.1 Security Measures</h2>
+  <table>
+    <thead><tr><th>Threat</th><th>Mitigation Strategy</th></tr></thead>
+    <tbody>
+      <tr><td>Unauthorized API access</td><td>JWT (JSON Web Token) authentication on all FastAPI endpoints; tokens expire in 24 hours</td></tr>
+      <tr><td>SQL Injection</td><td>SQLAlchemy ORM with parameterized queries throughout; no raw SQL constructed from user input</td></tr>
+      <tr><td>Data interception</td><td>HTTPS with TLS 1.3 enforced for all client-server communication via Nginx reverse proxy</td></tr>
+      <tr><td>Credential exposure</td><td>API keys (World Bank, BigQuery) stored as environment variables in Docker .env files; never hard-coded</td></tr>
+      <tr><td>Model tampering</td><td>Model weights stored in Docker volume with read-only mount in production containers</td></tr>
+      <tr><td>Invalid input</td><td>Pydantic schemas validate all API request bodies; ISO3 codes validated against a whitelist of 204 countries</td></tr>
+      <tr><td>Denial of Service</td><td>FastAPI rate limiting (slowapi); maximum 100 prediction requests per minute per user</td></tr>
+    </tbody>
+  </table>
+
+  <h2>7.2 Performance Optimizations</h2>
+  <table>
+    <thead><tr><th>Technique</th><th>Where Applied</th><th>Benefit</th></tr></thead>
+    <tbody>
+      <tr><td>Mini-batch training (10,000 edges/batch)</td><td>GI-GAT training loop</td><td>Prevents out-of-memory errors on large graphs</td></tr>
+      <tr><td>GPU/MPS hardware acceleration</td><td>PyTorch device selection</td><td>5–10× faster training epoch time</td></tr>
+      <tr><td>Pre-computed centrality features</td><td>Stored in PostgreSQL at ingestion time</td><td>Avoids expensive NetworkX recomputation on each run</td></tr>
+      <tr><td>FinBERT sentiment caching</td><td>Scores saved to DB after first extraction</td><td>FinBERT inference runs only once per country-pair-year</td></tr>
+      <tr><td>PostgreSQL indexed queries</td><td>Composite index on (reporter_iso, partner_iso, ref_year)</td><td>Sub-second response time for API data lookups</td></tr>
+      <tr><td>Redis response caching</td><td>FastAPI /recommend and /predict endpoints</td><td>Reduces live model inference calls by ~70%</td></tr>
+      <tr><td>Temporal train/test split</td><td>Data splitting in preprocessing</td><td>Prevents data leakage; ensures realistic generalization evaluation</td></tr>
+    </tbody>
+  </table>
+
+  <div class="page-footer">Page 12</div>
+</div>
+
+<!-- ═══════════════════════════════ SECTION 8 ═══════════════════════════════ -->
+<div class="page" id="s8">
+  <div class="page-header">
+    <span>System Design — GI-GAT Trade Forecasting</span>
+    <span>M.S. Ramaiah Institute of Technology</span>
+  </div>
+
+  <h1><span class="sec-num">8.</span> Technology Stack Selection</h1>
+
+  <div class="callout">
+    <strong>Stack Summary:</strong> P-F-G Stack — <strong>P</strong>ostgreSQL + <strong>F</strong>astAPI + <strong>G</strong>raph Attention Network (PyTorch Geometric), analogous to the MERN stack in web development.
+  </div>
+
+  <table>
+    <thead><tr><th>Layer</th><th>Technology</th><th>Justification</th></tr></thead>
+    <tbody>
+      <tr><td><strong>Core Language</strong></td><td>Python 3.9+</td><td>Best ecosystem for ML, GNN, NLP, and API development; supported by all required libraries</td></tr>
+      <tr><td><strong>GNN Framework</strong></td><td>PyTorch Geometric (PyG)</td><td>Production-ready; supports GATConv, NeighborLoader, MPS/CUDA; active research community</td></tr>
+      <tr><td><strong>Deep Learning</strong></td><td>PyTorch 2.x</td><td>Dynamic computation graphs; native MPS support for Apple Silicon; industry standard</td></tr>
+      <tr><td><strong>NLP / Sentiment</strong></td><td>FinBERT (HuggingFace)</td><td>Finance-domain pre-trained BERT; superior to generic VADER for trade/geopolitical news text</td></tr>
+      <tr><td><strong>Graph Centrality</strong></td><td>NetworkX</td><td>Standard Python library for directed graph algorithms: PageRank, betweenness, degree centrality</td></tr>
+      <tr><td><strong>Data Processing</strong></td><td>Pandas, NumPy, scikit-learn</td><td>Industry standard for tabular preprocessing, normalization, and baseline model (Random Forest)</td></tr>
+      <tr><td><strong>GDELT Access</strong></td><td>Google BigQuery API</td><td>GDELT dataset natively hosted on BigQuery; efficient SQL-based filtering by country pair and year</td></tr>
+      <tr><td><strong>Database</strong></td><td>PostgreSQL</td><td>ACID-compliant relational DB; supports complex multi-source joins; reliable for structured trade data</td></tr>
+      <tr><td><strong>Backend API</strong></td><td>FastAPI</td><td>Async Python framework; auto-generates OpenAPI docs; Pydantic input validation; high performance</td></tr>
+      <tr><td><strong>Frontend</strong></td><td>React + Plotly Dash</td><td>Interactive charts and maps; real-time filter updates; responsive layout</td></tr>
+      <tr><td><strong>Caching</strong></td><td>Redis</td><td>In-memory cache for repeated API responses; reduces model inference load significantly</td></tr>
+      <tr><td><strong>Deployment</strong></td><td>Docker + Docker Compose</td><td>Reproducible container for model, API, and DB services; eliminates environment dependency issues</td></tr>
+      <tr><td><strong>Cloud (optional)</strong></td><td>Google Colab / Kaggle</td><td>Free GPU access for large-scale model training; no local hardware dependency</td></tr>
+    </tbody>
+  </table>
+
+  <div class="page-footer">Page 13</div>
+</div>
+
+<!-- ═══════════════════════════════ SECTION 9 ═══════════════════════════════ -->
+<div class="page" id="s9">
+  <div class="page-header">
+    <span>System Design — GI-GAT Trade Forecasting</span>
+    <span>M.S. Ramaiah Institute of Technology</span>
+  </div>
+
+  <h1><span class="sec-num">9.</span> Scalability &amp; Reliability Planning</h1>
+
+  <h2>9.1 Scalability Strategies</h2>
+  <table>
+    <thead><tr><th>Challenge</th><th>Strategy</th></tr></thead>
+    <tbody>
+      <tr><td>More countries or years added</td><td>Graph is dynamically constructed — nodes and edges scale linearly; no schema change required</td></tr>
+      <tr><td>Product-level data (5,385 commodities × 200 countries)</td><td>Switch GI-GAT training to PyG <code>NeighborLoader</code> for mini-batch graph sampling; avoids loading the full graph into memory</td></tr>
+      <tr><td>Concurrent API users</td><td>FastAPI async endpoints with multiple Uvicorn workers; horizontal scaling behind Nginx load balancer</td></tr>
+      <tr><td>Large GDELT event volumes</td><td>Google BigQuery partitioned tables by year; parallel FinBERT sentiment batching (batch_size=64)</td></tr>
+      <tr><td>Annual model retraining</td><td>Automated retraining pipeline triggered via cron job or GitHub Actions when new UN Comtrade data is released</td></tr>
+      <tr><td>Multi-GPU training</td><td>PyTorch <code>DistributedDataParallel</code> (DDP) for scaling across multiple GPUs in cloud environments</td></tr>
+    </tbody>
+  </table>
+
+  <h2>9.2 Reliability Measures</h2>
+  <table>
+    <thead><tr><th>Risk</th><th>Mitigation</th></tr></thead>
+    <tbody>
+      <tr><td>Model training failure mid-run</td><td>Checkpoint best model weights to disk every 10 epochs, evaluated by validation R²</td></tr>
+      <tr><td>Database downtime</td><td>PostgreSQL with daily automated <code>pg_dump</code> backups to cloud storage (Google Cloud Storage)</td></tr>
+      <tr><td>API container crash</td><td>Docker Compose health checks with automatic restart policy (<code>restart: always</code>)</td></tr>
+      <tr><td>Data source unavailability</td><td>Fallback to last-known-good cached dataset from PostgreSQL when external APIs are unreachable</td></tr>
+      <tr><td>λ model drift</td><td>λ value logged and monitored per training run; alert triggered if λ &lt; 0.1 (model ignoring neural output) or λ &gt; 0.95 (ignoring gravity prior)</td></tr>
+      <tr><td>Non-reproducible results</td><td>Fixed <code>random_state=42</code> across PyTorch, NumPy, and scikit-learn; model version tagged in PostgreSQL</td></tr>
+    </tbody>
+  </table>
+
+  <h2>9.3 Deployment Architecture</h2>
+<pre>
+  [User Browser]
+        │  HTTPS (TLS 1.3)
+  [Nginx Reverse Proxy — Port 443]
+        ├─── [React Dashboard     :3000]
+        └─── [FastAPI Server      :8000]
+                    │
+        [Docker Compose Internal Network]
+                    ├─── [GI-GAT Model Container]
+                    ├─── [PostgreSQL              :5432]
+                    └─── [Redis Cache             :6379]
+</pre>
+
+  <div class="page-footer">Page 14</div>
+</div>
+
+<!-- ═══════════════════════════════ SECTION 10 ═══════════════════════════════ -->
+<div class="page" id="s10">
+  <div class="page-header">
+    <span>System Design — GI-GAT Trade Forecasting</span>
+    <span>M.S. Ramaiah Institute of Technology</span>
+  </div>
+
+  <h1><span class="sec-num">10.</span> Conclusion</h1>
+
+  <p>
+    The system design for <strong>Gravity-Informed Temporal Network-Based Learning for
+    International Trade Forecasting</strong> presents a comprehensive, end-to-end
+    architecture that bridges classical economic theory and modern deep learning. By
+    representing global trade as a dynamic directed graph and embedding gravity-based
+    priors directly into the GAT architecture via a learnable blending parameter λ, the
+    system achieves both predictive accuracy and economic interpretability — a combination
+    that standalone GNN or gravity models cannot provide individually.
+  </p>
+  <p>
+    The inclusion of FinBERT-derived bilateral news sentiment from GDELT and dynamic
+    centrality features (PageRank, betweenness) gives the system awareness of geopolitical
+    context and structural network changes that influence trade volumes but are invisible
+    to traditional models. The six-layer modular pipeline — from multi-source ingestion
+    through PostgreSQL storage, temporal graph construction, GI-GAT training, FastAPI
+    serving, and interactive dashboard visualization — ensures the system is maintainable,
+    scalable, and deployable in production.
+  </p>
+  <p>
+    The technology stack (Python, PyTorch Geometric, FinBERT, FastAPI, PostgreSQL, Docker)
+    reflects industry best practices, while the security measures (JWT, HTTPS, parameterized
+    queries) and scalability strategies (NeighborLoader, Redis caching, horizontal API
+    scaling) ensure the system can grow from a research prototype to a production-grade
+    trade analytics tool.
+  </p>
+  <p>
+    The expected outcome — a trained GI-GAT model with superior R² performance over gravity
+    and GCN baselines, paired with a ranked export recommendation dashboard — directly serves
+    India's strategic export planning needs and contributes to the United Nations Sustainable
+    Development Goals of economic growth (SDG 8), innovation (SDG 9), and global partnerships
+    (SDG 17).
+  </p>
+
+  <br/>
+  <h2>References</h2>
+  <ol>
+    <li style="margin-bottom:6px">M. Casas-Cuadrado and T. González-Arteaga, "Harnessing Graph Neural Networks to Predict International Trade Flows," <em>Machine Learning and Knowledge Extraction</em>, vol. 8, no. 6, p. 65, 2024. https://doi.org/10.3390/make8060065</li>
+    <li style="margin-bottom:6px">X. Li, Y. Wu, and Q. Zhang, "GNN-based social media sentiment analysis for stock market forecasting and trading," <em>Expert Systems with Applications</em>, vol. 267, p. 125445, 2025.</li>
+    <li style="margin-bottom:6px">R. Kumar and A. Sharma, "Integrating sentiment analysis with graph neural networks for enhanced stock prediction," <em>Intelligent Systems with Applications</em>, vol. 22, p. 200213, 2024.</li>
+    <li style="margin-bottom:6px">GDELT Project, "Interpretable Machine Learning for Macro Alpha: A News Sentiment Case Study," GDELT Blog, 2024.</li>
+    <li style="margin-bottom:6px">D. Araci, "FinBERT: Financial Sentiment Analysis with Pre-trained Language Models," <em>arXiv preprint</em> arXiv:1908.10063, 2019.</li>
+    <li style="margin-bottom:6px">M. Jin et al., "A Survey on Graph Neural Networks for Time Series: Forecasting, Classification, Imputation, and Anomaly Detection," <em>IEEE Transactions on Pattern Analysis and Machine Intelligence</em>, 2024.</li>
+  </ol>
+
+  <div class="page-footer">Page 15</div>
+</div>
+
+</body>
+</html>
